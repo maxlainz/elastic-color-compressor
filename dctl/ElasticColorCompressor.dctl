@@ -931,6 +931,9 @@ __DEVICE__ float4 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     // the change is added to the input codes too: an untouched pixel comes back bit-exact, whatever the curve
     float3 pin = make_float3(p_R, p_G, p_B);
     float3 rgb = pin + (encode_log(outl, ws) - encode_log(lin, ws));
+    // all strengths 0 (UI values, uniform: not a mask): the input itself. A GPU compiler may reorder the float
+    // operations above, which leaves a rounding of the last bit even when the change is 0.
+    if (sH + sC + sL == 0.0f) rgb = pin;
 
     // view modes (UI checkboxes, uniform: not masks). Show Zone: linear grey = zone^2, about even steps on a display
     if (showZone) rgb = encode_log(make_float3(zone * zone, zone * zone, zone * zone), ws);

@@ -10,8 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - *Show Zone*: replaces the picture with the hue and saturation zone as a grey image (white at the target), to set *Zone Hue Range* and *Zone Sat Range*.
 
 ### Changed
-- **A hex with a channel at 0 keeps that channel at 0** on the Rec.709 BT.1886 display. The target is aimed 2e-5 of the largest channel outside the display gamut on that channel, so the Output Transform's clamp returns exactly 0. Measured in Resolve 21.1 without it, the zero channel of `#003087`, `#FFD100`, `#00A651` and `#0033A0` was delivered at 1.
-- **Untouched pixels come back bit for bit**: every step is computed as its change (a product with its strength) and the change is added to the input code values, so Mix 0, strengths 0 and far-away colors no longer carry the float32 round trip of the transfer curve (up to 2e-6), and ACEScc values below the floor pass through.
+- **A hex with a channel at 0 keeps that channel at 0** on the Rec.709 BT.1886 display. The target is aimed 2e-5 of the largest channel outside the display gamut on that channel, so the Output Transform's clamp returns exactly 0. Measured in Resolve 21.1.2, version 0.6.0 delivers `#003087` as `#013087`, `#FFD100` as `#FFD101` and `#00A651` as `#01A651`; with this change 19 of 19 test colors keep their zero channels.
+- **Untouched pixels come back bit for bit**: every step is computed as its change (a product with its strength) and the change is added to the input code values, so, in IEEE arithmetic, Mix 0, strengths 0 and far-away colors no longer carry the float32 round trip of the transfer curve (up to 2e-6), and ACEScc values below the floor pass through. On a GPU the last bit may still be rounded, so with every strength at 0 (Mix 0, or the three Compress at 0) the node returns its input as is.
 - The target is the plain inverse ACES 2.0 Output Transform, without the refinement step against the forward transform: computing the target costs a third of what it did. The forward transform misses the hex by up to 0.07/255 instead of 0.016/255, which never changes an 8-bit code. The target moves by that amount relative to 0.6.0.
 - `tools/verify.py`: the Jacobian check leaves out, by an explicit criterion, samples whose input or output has an Oklab LMS component at 0 (it used to re-measure them with a smaller step); certification tolerance 0.08/255.
 
@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Output Zone Alpha**, replaced by *Show Zone*. The alpha channel now always passes through. Resolve used the plugin's alpha downstream, which changed the graded picture, and the alpha included the lightness kernel, so it showed a zone narrower than the one hue and saturation are pulled in. Saved grades lose that checkbox.
 
 ### Documentation
-- Limitations: the stretch outside the zone (up to 45%), hue and saturation pulled at every lightness, colors outside the spectral locus (Oklab cube root), and channels at code 1 on the Rec.709 BT.1886 display, which sit at the noise floor of the Output Transform. Resolve lists the controls by type, not in the order of the file.
+- Limitations: the stretch outside the zone (up to 45%), hue and saturation pulled at every lightness, colors outside the spectral locus (Oklab cube root), and channels at code 1 on the Rec.709 BT.1886 display, which are below the noise floor of the Output Transform and were delivered at 2 in Resolve. Resolve lists the controls by type, not in the order of the file.
 
 ## [0.6.0] - 2026-11-24
 
