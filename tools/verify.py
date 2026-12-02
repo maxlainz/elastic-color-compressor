@@ -503,6 +503,14 @@ for srgb, disp in ((0, "Rec.1886 Rec.709 - Display"), (1, "sRGB - Display")):
           f"{disp}: hex -> target -> OCIO ACES 2.0 view = hex within 0.08/255, {main.sum()} colours "
           f"(max {err[main].max():.4f}/255 at #{''.join(f'{v:02X}' for v in hexes[w])}; OCIO's own inverse "
           f"{err_ref[main].max():.4f}/255)")
+    z = np.random.default_rng(11).integers(0, 256, (30000, 3))
+    z[np.arange(len(z)), np.random.default_rng(12).integers(0, 3, len(z))] = 0
+    z = np.unique(z, axis=0)
+    zo = ocio_apply(F32.aces2(z / 255.0, srgb), ocio.TRANSFORM_DIR_FORWARD)
+    wrong = (np.rint(zo * 255) != z).any(1)
+    check(zo[z == 0].max() == 0 and wrong.mean() < 1e-3,
+          f"{disp}: a channel at 0 is delivered as exactly 0, {len(z)} colours (max {zo[z == 0].max() * 255:.3f}/255; "
+          f"{wrong.sum()} colours with another channel off by one 8-bit code)")
     if dark.any():
         lin, lin_ref = np.abs(eotf(out) - eotf(cv)).max(1)[dark], np.abs(eotf(ref) - eotf(cv)).max(1)[dark]
         check(lin.max() <= 3e-5,

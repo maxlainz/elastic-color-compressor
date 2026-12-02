@@ -54,7 +54,7 @@ With the two ACES 2.0 options, the target is the scene color that the ACES 2.0 O
 ## Quick start
 
 1. **Set the target.** Click the *Target Color* swatch and paste the hex value (on macOS the hex field of the color dialog is in its RGB sliders panel). Set *Target Output* to the master you deliver (see [Working spaces](#working-spaces)).
-2. **See the zone.** Turn on *Show Zone*: the picture becomes grey, white where hue and saturation are pulled and black where they are not. Adjust *Zone Hue Range* and *Zone Sat Range* until the white covers the colors you want to pull, then turn it off. The zone does not depend on lightness: the shadow and the highlight of an object are pulled alike.
+2. **See the zone.** Turn on *Show Zone*: the picture becomes grey, white where hue and saturation are pulled and black where they are not (through an Output Transform the white shows as a light grey). Adjust *Zone Hue Range* and *Zone Sat Range* until the white covers the colors you want to pull, then turn it off. The zone does not depend on lightness: the shadow and the highlight of an object are pulled alike.
 3. **Pull.** Raise *Hue Compress* first, then *Sat Compress*. *Luma Compress* is off by default: it pulls lightness toward the target's lightness and is the strongest move; *Zone Luma Range* sets how far in lightness it reaches and does nothing else.
 4. **Blend.** Use *Mix* to back the whole effect off.
 
@@ -62,7 +62,7 @@ Always test with a continuous hue ramp and an exposure ramp as well as real foot
 
 ## Parameters
 
-Controls are grouped top to bottom: *Working Space*, **Target** (color and output), **Compress** (how hard each axis is pulled), **Zone** (which colors are pulled), then *Mix*, *Show Zone* and *Show Target*.
+The controls are *Working Space*, **Target** (color and output), **Compress** (how hard each axis is pulled), **Zone** (which colors are pulled), then *Mix*, *Show Zone* and *Show Target*. Resolve lists a DCTL's controls by type, not in this order: sliders first, then checkboxes, then combo boxes, then the color.
 
 | Control | Default | Range | What it does |
 |---|---|---|---|
@@ -146,7 +146,7 @@ These are the invariants the code is written and verified against (`tools/verify
 - **Exposure ramps stay exposure ramps.** Along `k * rgb` the output luminance strictly increases and the output chromaticity stays constant.
 - **Greys never move**, whatever the target or strength.
 - **The target is a fixed point**: a pixel of exactly the target color is not changed, for every *Target Output*.
-- **Mix 0 and strengths 0 return the input**, bit for bit: the change is added to the input code values.
+- **Mix 0 and strengths 0 return the input**, bit for bit: every change is a product with its strength and is added to the input code values (`verify.py` checks this on the float32 C++ build).
 - **No hard masks.** Every weight is a smooth (C-infinity) field of the Oklab coordinates. The only branches are on UI parameters, the published transfer-function segments, and the `C > 0` guard of `atan2`.
 - **The alpha channel passes through.**
 
@@ -159,7 +159,7 @@ These are the invariants the code is written and verified against (`tools/verify
 - The working space is chosen by hand; the node cannot detect the space of its input.
 - The target is entered as display code values 0-1 of the chosen output: a color outside the Rec.709 / sRGB display gamut cannot be entered with the ACES 2.0 options.
 - HDR output transforms are not implemented: the ACES 2.0 options define the target with the SDR 100-nit transform, whatever output is used.
-- **A hex with a channel at 0 on the Rec.709 BT.1886 display can come out with that channel at 1.** This covers many saturated brand colors (`#FFD100` renders to `#FFD101` through OpenColorIO; the default `#003087` renders exactly). BT.1886 is a pure 2.4 power with an infinite slope at 0, so float32 noise of 3e-7 of white in linear light, invisible, is half a code. Through OpenColorIO about 2% of the hex values with a channel at 0 are affected, and OpenColorIO's own inverse behaves the same; the sRGB display has a linear toe and is not affected. More generally, channels below 12/255 on that display are certified in linear light (within 3e-5 of white), not in code values. Check such a color with *Show Target* before delivery.
+- **Channels at code 0 or 1 on the Rec.709 BT.1886 display sit at the noise floor of the Output Transform.** BT.1886 is a pure 2.4 power with an infinite slope at 0: code 1 is 1.7e-6 of white in linear light, the size of the float32 noise of the transform. A channel at 0 is handled: the target is aimed slightly outside the display gamut on that channel (2e-5 of the largest channel), so that the Output Transform's own clamp returns exactly 0 (without this, `#FFD100` rendered to `#FFD101`). A channel at exactly 1 can still come out as 0 or 1. Channels below 12/255 on that display are certified in linear light (within 3e-5 of white). The sRGB display has a linear toe and is not affected. Check such a color with *Show Target* before delivery.
 - Colors within 3 codes of white, white excluded, miss the hex by up to 0.32/255 (the 8-bit code is still the hex): the tonescale is nearly flat at the top, and the inverse Output Transform, OpenColorIO's as well as this one, does not reach them.
 - The official inverse Output Transform is approximate near the top of the gamut (up to 0.07/255, as in OpenColorIO). In a 10-bit master on the sRGB display, about 5 hex values in 10,000 land one 10-bit code away from the nearest code.
 - ACEScc is not invertible below linear 0: the official encoding sends every linear value <= 0 to the floor -0.3584. A move that pushes a channel negative is flattened at the floor. ACEScct has a linear segment below 0 and does not have this problem: prefer ACEScct in ACES pipelines.

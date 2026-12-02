@@ -25,9 +25,9 @@
 //   x' = x - strength * x * exp(-x^2 / 2)      (hue: sin/cos periodic version)
 // Pulls hardest near the target, fades to identity far from it.
 //
-// Panel, top to bottom: Working Space; Target Color, Target Output; Compress (how hard each axis
-// is pulled); Zone (which colours are pulled: hue, saturation and luma ranges around the target);
-// Mix; Show Zone; Show Target.
+// Controls: Working Space; Target Color, Target Output; Compress (how hard each axis is pulled); Zone
+// (which colours are pulled: hue, saturation and luma ranges around the target); Mix; Show Zone;
+// Show Target. Resolve lists them by type: sliders, then checkboxes, then combo boxes, then the colour.
 //
 // Target Color: the brand hex as it must appear in the delivered master; paste it in the colour dialog.
 // Target Output says what the picker values are: display code values of the ACES 2.0 SDR 100-nit
@@ -825,8 +825,17 @@ __DEVICE__ float a2_eotf(float v, int srgb) {
 // The CTL inverse is approximate where the focus gain depends on J (above the analytical threshold,
 // near the top of the gamut): the forward transform misses the hex there by up to 0.07/255, as
 // OpenColorIO's own inverse does. That never changes an 8-bit code, so it is not refined.
+// A channel at 0 puts the hex on the edge of the display gamut, where float32 noise in the forward
+// transform (3e-7 to 2e-6 of white) is half a code or more on a pure 2.4 power display: the channel came
+// out at 1. Such a channel is therefore aimed 2e-5 of the largest channel below 0, just outside the
+// gamut, so that the forward transform's own clamp returns exactly 0. (Branches on the UI colour only.)
 __DEVICE__ float3 aces2_target(float3 cv, int srgb) {
-    return aces2_inv(make_float3(a2_eotf(cv.x, srgb), a2_eotf(cv.y, srgb), a2_eotf(cv.z, srgb)));
+    float3 rgb = make_float3(a2_eotf(cv.x, srgb), a2_eotf(cv.y, srgb), a2_eotf(cv.z, srgb));
+    float e = 2e-5f * _fmaxf(rgb.x, _fmaxf(rgb.y, rgb.z));
+    if (cv.x <= 0.0f) rgb.x = -e;
+    if (cv.y <= 0.0f) rgb.y = -e;
+    if (cv.z <= 0.0f) rgb.z = -e;
+    return aces2_inv(rgb);
 }
 
 // Target Color (picker code values) -> XYZ (D65), per Target Output
@@ -885,24 +894,30 @@ __DEVICE__ float4 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     float kh0 = 1.0f - fH * (1.0f - k_hue(d0, wH));                  // hue kernel; all hues for a grey target
     float zone = kh0 * k_gauss(u);                                   // Show Zone: where hue and saturation are pulled
 
+    // Each step is computed as its CHANGE, a product with its strength: with a strength of 0 the change is
+    // exactly 0 whatever the float mode of the GPU (no x / x or new - old that must cancel).
     // 1. luma: L moves, weight from (h, s) only. slope >= 1 - sL
     float xL = (L - tL) / wL;
-    float Ln = L - sL * q * kh0 * k_gauss(u) * (xL * k_gauss(xL)) * wL;
+    float dL = -sL * q * kh0 * k_gauss(u) * (xL * k_gauss(xL)) * wL;
 
     // 2. hue: h moves, weight from s only. slope >= 1 - sH
-    float dn = d0 - sH * q * k_gauss(u) * _sinf(d0) * k_hue(d0, wH);
+    float dd = -sH * q * k_gauss(u) * _sinf(d0) * k_hue(d0, wH);
 
     // 3. saturation: s moves, weight from h' only. slope >= 1 - sC
-    float khn = 1.0f - fH * (1.0f - k_hue(dn, wH));
-    float un  = u - sC * khn * u * k_gauss(u);
+    float khn = 1.0f - fH * (1.0f - k_hue(d0 + dd, wH));
+    float du  = -sC * khn * u * k_gauss(u);
 
-    // apply as a DELTA (rotate + scale the original a, b; no rebuild from cos/sin): exactly 0 where nothing
-    // moves, so far-away colours come back bit-exact. C' / C = (L' / L) * exp(s' - s).
-    float sc = (_fmaxf(Ln, 0.01f) / Lr) * _expf((un - u) * wC);
-    float rc = _cosf(dn - d0), rs = _sinf(dn - d0);
-    float dL = Ln - L;
-    float da = sc * (a * rc - b * rs) - a + dL * NEUTRAL_A;
-    float db = sc * (a * rs + b * rc) - b + dL * NEUTRAL_B;
+    // apply as a DELTA: rotate + scale the original a, b by C' / C = (L' / L) * exp(s' - s) and h' - h, written
+    // as (factor - 1) terms so that the change of a, b is a sum of products of the three changes above
+    float el  = (_fmaxf(L + dL, 0.01f) - Lr) / Lr;                   // L' / L - 1
+    float es  = _expf(du * wC) - 1.0f;                               // exp(s' - s) - 1
+    float sc1 = el + es + el * es;                                   // C' / C - 1
+    float hs  = _sinf(0.5f * dd);
+    float ec  = -2.0f * hs * hs;                                     // cos(h' - h) - 1
+    float gc  = sc1 + ec + sc1 * ec;                                 // (C' / C) cos(h' - h) - 1
+    float gs  = (1.0f + sc1) * _sinf(dd);                            // (C' / C) sin(h' - h)
+    float da = gc * a - gs * b + dL * NEUTRAL_A;
+    float db = gs * a + gc * b + dL * NEUTRAL_B;
     // output = input + change, with the change of the cube computed as a difference of cubes
     // (p1^3 - p0^3 = dp * (p1^2 + p1 p0 + p0^2)): no cancellation in bright pixels, exact 0 when nothing moves
     float3 dlab = make_float3(dL, da, db);

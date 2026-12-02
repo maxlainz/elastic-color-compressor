@@ -22,13 +22,17 @@ With the published Oklab matrices, a neutral RGB does not land exactly on `a = b
 
 The output is `input + change`, with the change computed in Oklab and carried back through linear maps (the cube is taken as a difference of cubes, `p1^3 - p0^3 = dp (p1^2 + p1 p0 + p0^2)`). Where nothing moves the change is exactly 0, so the round trip error of the Oklab matrices never reaches untouched pixels, and bright pixels do not lose precision to cancellation.
 
+## A channel at 0 is aimed outside the gamut
+
+A hex with a channel at 0 lies on the edge of the display gamut. The forward Output Transform reaches that edge only to its float32 noise, 3e-7 to 2e-6 of white in linear light, and on a pure 2.4 power display that is 0.5 to 1.2 codes: measured in Resolve 21.1, four of nine test hex values came out with the zero channel at 1, the default `#003087` among them. Before inverting, such a channel is therefore set to `-2e-5` times the largest channel instead of 0. The target then lies just outside the gamut, the forward transform lands below 0, and its final clamp returns exactly 0. The size is relative because an absolute offset destroys near-black targets, where it is as large as the color itself; 2e-5 is three times the largest relative error measured in Resolve, and small enough that the other channels keep their codes.
+
 ## The zone is hue and saturation only
 
 Steps 2 and 3 read only hue and `s`, never lightness: that is what keeps chromaticity constant along an exposure ramp. So the zone that *Show Zone* displays is the product of the hue and saturation kernels, without the lightness kernel; *Zone Luma Range* belongs to the luma step alone. (Up to 0.6.0 the zone was written to the alpha channel with the lightness kernel included, which showed a zone narrower than the one the hue and saturation pulls act on, and Resolve used that alpha downstream.)
 
 ## Output in code values
 
-The change is added twice: in linear light (`lin + change`), and then as `input codes + (encode(lin + change) - encode(lin))`. Where the change is 0 both encodes are the same number, so an untouched pixel comes back bit for bit, including values the transfer curve cannot round trip (ACEScc below its floor).
+The change is added twice: in linear light (`lin + change`), and then as `input codes + (encode(lin + change) - encode(lin))`. Where the change is 0 both encodes are the same number, so an untouched pixel comes back bit for bit, including values the transfer curve cannot round trip (ACEScc below its floor). For the change to be exactly 0 on a GPU, which may compute `x / x` as `x * (1 / x)`, each step is written as its change (a product with its strength) and the rotation and scale of `(a, b)` as `factor - 1` terms: nothing has to cancel.
 
 ## Where Oklab is not smooth
 
