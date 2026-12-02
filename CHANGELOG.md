@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
+Measured in DaVinci Resolve Studio 21.1.2 (macOS) with 16-bit renders: a hex with a channel at 0 now comes out with that channel at 0 on the Rec.709 BT.1886 display (0.6.0 delivered the default `#003087` as `#013087`), and Mix 0 is identical to the disabled node.
+
 ### Added
 - *Show Zone*: replaces the picture with the hue and saturation zone as a grey image (white at the target), to set *Zone Hue Range* and *Zone Sat Range*.
 
@@ -48,6 +52,7 @@ Initial release.
 - `tools/verify.py`: compiles the DCTL as C++ and checks it numerically (UI spec, matrices, transfer curves, identity, greys, target fixed point, exposure ramps, Jacobian determinant, alpha), run in CI.
 - `tools/gen_matrices.py`: derives the RGB to XYZ(D65) matrices of each working space and the Oklab matrices.
 
-[Unreleased]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/maxlainz/elastic-color-compressor/releases/tag/v0.5.0
