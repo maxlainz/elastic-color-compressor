@@ -6,13 +6,13 @@ An elastic color compressor for DaVinci Resolve, written as a single DCTL file.
 
 *A lattice of colors bending toward the target `#8E44AD` (ring) as the strength rises: the pull fades with distance, greys stay put, and the lattice bends but never folds. Computed by the DCTL; see [In pictures](#in-pictures).*
 
-Pick a target color (a brand color, a product, a sky) and colors near it are pulled toward it in hue, saturation and lightness, like a color compressor, but with smooth elastic curves instead of a key. There are no masks or qualifiers: neighboring colors move together, so a gradient stays a gradient (no inversions, no steps, no banding), and an exposure ramp stays an exposure ramp. Work happens in Oklab. A soft "zone weight" can also be written to the alpha channel.
+Pick a target color (a brand color, a product, a sky) and colors near it are pulled toward it in hue, saturation and lightness, like a color compressor, but with smooth elastic curves instead of a key. There are no masks or qualifiers: neighboring colors move together, so a gradient stays a gradient (no inversions, no steps, no banding), and an exposure ramp stays an exposure ramp. Work happens in Oklab.
 
 The target is entered in a color picker as the **hex value the color must have in the delivered master**, so a brand hex can be pasted directly. In an ACES 2.0 pipeline the node computes, with the inverse ACES 2.0 Output Transform, the scene color that the Output Transform renders to that hex, and pulls colors toward it.
 
 ## Install
 
-DCTL effects require **DaVinci Resolve Studio**. The color picker and the alpha output need Resolve 19.1 or later.
+DCTL effects require **DaVinci Resolve Studio**. The color picker needs Resolve 19.1 or later.
 
 1. Download `ElasticColorCompressor.dctl` from the [latest GitHub Release](https://github.com/maxlainz/elastic-color-compressor/releases/latest).
 2. Copy it into Resolve's LUT folder (or a subfolder of it). In Resolve, *Project Settings > Color Management > Lookup Table > Open LUT Folder* opens it. Default locations:
@@ -54,15 +54,15 @@ With the two ACES 2.0 options, the target is the scene color that the ACES 2.0 O
 ## Quick start
 
 1. **Set the target.** Click the *Target Color* swatch and paste the hex value (on macOS the hex field of the color dialog is in its RGB sliders panel). Set *Target Output* to the master you deliver (see [Working spaces](#working-spaces)).
-2. **See the zone.** Temporarily turn on *Output Zone Alpha* and view the alpha with Resolve's **Highlight** (Shift+H) and *Use OFX Alpha* on the node. Adjust *Zone Hue Range*, *Zone Sat Range* and *Zone Luma Range* until the zone covers the colors you want to pull. Turn *Output Zone Alpha* off again before grading (see [Limitations](#limitations)).
-3. **Pull.** Raise *Hue Compress* first, then *Sat Compress*. *Luma Compress* is off by default: it pulls lightness toward the target's lightness and is the strongest move.
+2. **See the zone.** Turn on *Show Zone*: the picture becomes grey, white where hue and saturation are pulled and black where they are not. Adjust *Zone Hue Range* and *Zone Sat Range* until the white covers the colors you want to pull, then turn it off. The zone does not depend on lightness: the shadow and the highlight of an object are pulled alike.
+3. **Pull.** Raise *Hue Compress* first, then *Sat Compress*. *Luma Compress* is off by default: it pulls lightness toward the target's lightness and is the strongest move; *Zone Luma Range* sets how far in lightness it reaches and does nothing else.
 4. **Blend.** Use *Mix* to back the whole effect off.
 
 Always test with a continuous hue ramp and an exposure ramp as well as real footage: there must be no steps.
 
 ## Parameters
 
-Controls are grouped top to bottom: *Working Space*, **Target** (color and output), **Compress** (how hard each axis is pulled), **Zone** (which colors are pulled), then *Mix*, *Output Zone Alpha* and *Show Target*.
+Controls are grouped top to bottom: *Working Space*, **Target** (color and output), **Compress** (how hard each axis is pulled), **Zone** (which colors are pulled), then *Mix*, *Show Zone* and *Show Target*.
 
 | Control | Default | Range | What it does |
 |---|---|---|---|
@@ -74,16 +74,16 @@ Controls are grouped top to bottom: *Working Space*, **Target** (color and outpu
 | **Luma Compress** | 0 | 0-0.99 | How strongly Oklab lightness is pulled toward the target's lightness. |
 | **Zone Hue Range deg** | 25 | 3-120 | Width of the zone around the target hue. Wider = more hues pulled, gentler per hue. |
 | **Zone Sat Range** | 0.7 | 0.1-3 | Width of the zone around the target saturation, in natural-log units of chroma / lightness (0.7 = roughly half to double). |
-| **Zone Luma Range** | 0.25 | 0.02-1 | Width of the zone around the target lightness (Oklab L). Shapes the luma pull and the zone alpha only. |
+| **Zone Luma Range** | 0.25 | 0.02-1 | How far in lightness (Oklab L) around the target *Luma Compress* reaches. It shapes the luma pull only: hue and saturation are pulled at every lightness. |
 | Mix | 1.0 | 0-1 | Scales all three strengths. Mix 0 returns the input. |
-| Output Zone Alpha | off | checkbox | Writes the **zone weight** (where the compressor acts, 0 to 1) to alpha, multiplied by the input alpha. Off = the input alpha passes through. For viewing the zone only. |
+| Show Zone | off | checkbox | Replaces the picture with the **zone** as a grey image: white at the target's hue and saturation, black where hue and saturation are not pulled. For setting the hue and saturation ranges only. |
 | Show Target | off | checkbox | Fills the whole frame with the target color, in the working space. Through the Output Transform it shows the color the target renders to: use it to check the delivered hex (see below). |
 
 Compress 0.99 is the maximum: at 1.0 the curve would flatten to a step and posterize.
 
 ## Certifying the brand color
 
-With *Target Output* on an ACES 2.0 option, a pixel of exactly the target color renders to the hex: the target is the scene value that the ACES 2.0 SDR 100-nit Output Transform turns into the hex (`tools/verify.py` checks this against OpenColorIO 2.6 over an 8-bit grid of the cube and typical brand colors: within 0.02/255, except the two regions listed in [Limitations](#limitations)). The compressor only pulls colors *toward* the target; it does not snap anything onto it. For the hex to come out in the master:
+With *Target Output* on an ACES 2.0 option, a pixel of exactly the target color renders to the hex: the target is the scene value that the ACES 2.0 SDR 100-nit Output Transform turns into the hex (`tools/verify.py` checks this against OpenColorIO 2.6 over an 8-bit grid of the cube and typical brand colors: within 0.08/255, so the 8-bit code is the hex, except the two regions listed in [Limitations](#limitations)). The compressor only pulls colors *toward* the target; it does not snap anything onto it. For the hex to come out in the master:
 
 1. **The node must be the last grade before the Output Transform.** Any node after it (a look, a grade, a film emulation) moves the color again.
 2. **Resolve's output must be the same transform:** ACES 2.0, SDR 100 nits, Rec.709 limiting primaries, with the Rec.709 BT.1886 (gamma 2.4) display for *ACES 2.0 SDR Rec.709* or the sRGB display for *ACES 2.0 SDR sRGB*. HDR outputs are not implemented: with an HDR output the target is still the scene color defined by the SDR transform, which renders to a different value in HDR.
@@ -112,7 +112,7 @@ Every effect shown here (and in the animation at the top) is computed by the DCT
 
 ![The same lattice under this DCTL and under a hard qualifier with a hue shift](docs/img/vs-key.gif)
 
-The same lattice side by side with a plain model of a hard key plus a hue shift. The key moves only what is inside it, so the lattice tears at its edge: in a picture, a gradient through that edge gets a step.
+The same lattice side by side with a plain model of a hard key plus a hue shift. The key moves only what is inside it, so the lattice tears at its edge: in a picture, a gradient through that edge gets a step. It is the limiting case: a real qualifier has softness, which turns the tear into a steep but continuous bend.
 
 ![Pipeline: working space to Oklab, three one-axis steps, back](docs/img/pipeline.svg)
 
@@ -142,23 +142,27 @@ The result is applied as a **change** added to the input (not rebuilt from scrat
 
 These are the invariants the code is written and verified against (`tools/verify.py`):
 
-- **No inversions, no folds.** Each step changes one coordinate with a curve whose slope is at least `1 - strength > 0`, weighted only by coordinates that step does not change. Each step is invertible, so the whole map is: neighboring colors never swap order. Verified as a positive Jacobian determinant over random settings across the full UI ranges, in every working space.
+- **No inversions, no folds.** Each step changes one coordinate with a curve whose slope is at least `1 - strength > 0`, weighted only by coordinates that step does not change. Each step is invertible, so the whole map is: neighboring colors never swap order. Verified as a positive Jacobian determinant over random settings across the full UI ranges, in every working space (away from the Oklab singular surfaces listed in [Limitations](#limitations)).
 - **Exposure ramps stay exposure ramps.** Along `k * rgb` the output luminance strictly increases and the output chromaticity stays constant.
 - **Greys never move**, whatever the target or strength.
 - **The target is a fixed point**: a pixel of exactly the target color is not changed, for every *Target Output*.
-- **Mix 0 and strengths 0 return the input** (to the float32 round trip of the transfer curve).
-- **No hard masks.** Every weight is a smooth (C-infinity) field. The only branches are on UI parameters, the published transfer-function segments, and the `C > 0` guard of `atan2`.
-- **Alpha is the zone weight**: a smooth field in [0, 1], 1 at the target, multiplied by the input alpha.
+- **Mix 0 and strengths 0 return the input**, bit for bit: the change is added to the input code values.
+- **No hard masks.** Every weight is a smooth (C-infinity) field of the Oklab coordinates. The only branches are on UI parameters, the published transfer-function segments, and the `C > 0` guard of `atan2`.
+- **The alpha channel passes through.**
 
 ## Limitations
 
-- **Output Zone Alpha changes the picture in Resolve.** Resolve can use a plugin's alpha downstream, so with it on, the graded image changes. It is off by default; use it only to look at the zone.
+- **The elastic curve also stretches.** What is compressed near the target is paid for further out: between about 1 and 3 ranges from the target, differences grow, by up to 45% at full strength (the slope peaks at `1 + 0.446 * strength`, 1.7 ranges away). With *Hue Compress* 0.99 and *Zone Hue Range* 25, hues about 43 degrees from the target are spread 44% wider. Keep the strength moderate when a color you care about (skin next to an orange target) sits just outside the zone.
+- **Hue and saturation are pulled at every lightness.** A dark and a bright color of the same chromaticity move alike; that is what keeps exposure ramps intact. *Zone Luma Range* does not narrow it. Use a window to separate two objects that differ only in lightness.
+- **Colors outside the spectral locus.** Oklab takes a cube root of three cone-like signals (LMS). A color for which one of them is zero or negative, which only happens outside the spectral locus (clipped blue LEDs or lasers in DaVinci Wide Gamut or ARRI Wide Gamut 4, negative RGB values), sits on a surface where the cube root has an infinite slope. The map is still one to one there, but not smooth: with a strong pull, a tiny difference across that surface comes out much larger, and where the *output* crosses it differences are flattened. Apply gamut compression before the node if such colors are inside the zone. Colors inside Rec.709 or sRGB never reach these surfaces.
 - Per pixel: the node does not know what the target object is, only its color. Anything with a similar color is pulled too; narrow the ranges or use a window.
 - The working space is chosen by hand; the node cannot detect the space of its input.
 - The target is entered as display code values 0-1 of the chosen output: a color outside the Rec.709 / sRGB display gamut cannot be entered with the ACES 2.0 options.
 - HDR output transforms are not implemented: the ACES 2.0 options define the target with the SDR 100-nit transform, whatever output is used.
-- Two regions of the hex cube do not reach the 0.02/255 certification tolerance, for reasons in the ACES 2.0 transform itself, and match the hex only as well as OpenColorIO's own inverse does: colors within 3 codes of white, white excluded (up to 0.32/255: the tonescale is nearly flat at the top, and the inverse Output Transform, OpenColorIO's as well as this one, misses them), and, on the Rec.709 BT.1886 display only, colors with a channel below 12/255 (up to 1/255 in code values, below 2e-5 of white in linear light: BT.1886 is a pure 2.4 power, so float32 noise near black is amplified in code values).
-- ACEScc is not invertible below linear 0: the official encoding sends every linear value <= 0 to the floor -0.3584. A pixel below the floor does not come back bit-for-bit, and a move that pushes a channel negative is flattened at the floor. ACEScct has a linear segment below 0 and does not have this problem: prefer ACEScct in ACES pipelines.
+- **A hex with a channel at 0 on the Rec.709 BT.1886 display can come out with that channel at 1.** This covers many saturated brand colors (`#FFD100` renders to `#FFD101` through OpenColorIO; the default `#003087` renders exactly). BT.1886 is a pure 2.4 power with an infinite slope at 0, so float32 noise of 3e-7 of white in linear light, invisible, is half a code. Through OpenColorIO about 2% of the hex values with a channel at 0 are affected, and OpenColorIO's own inverse behaves the same; the sRGB display has a linear toe and is not affected. More generally, channels below 12/255 on that display are certified in linear light (within 3e-5 of white), not in code values. Check such a color with *Show Target* before delivery.
+- Colors within 3 codes of white, white excluded, miss the hex by up to 0.32/255 (the 8-bit code is still the hex): the tonescale is nearly flat at the top, and the inverse Output Transform, OpenColorIO's as well as this one, does not reach them.
+- The official inverse Output Transform is approximate near the top of the gamut (up to 0.07/255, as in OpenColorIO). In a 10-bit master on the sRGB display, about 5 hex values in 10,000 land one 10-bit code away from the nearest code.
+- ACEScc is not invertible below linear 0: the official encoding sends every linear value <= 0 to the floor -0.3584. A move that pushes a channel negative is flattened at the floor. ACEScct has a linear segment below 0 and does not have this problem: prefer ACEScct in ACES pipelines.
 - Rec.709 Gamma 2.4 is a pure mirrored power: encoding has infinite slope at 0, so tiny linear values around black give visible codes. sRGB has a linear toe and does not suffer from it.
 - Below Oklab L 0.01 (deep below black) saturation is measured against a lightness floor of 0.01.
 - Far from the target the move fades smoothly but is not exactly zero until the kernels underflow; with the defaults a color of the opposite hue moves less than 1e-5 code values.
@@ -173,7 +177,7 @@ python3 tools/gen_aces2_tables.py  # prints the ACES 2.0 constants and tables pa
 python3 tools/make_figures.py      # regenerates the README figures in docs/img/ (also requires Pillow)
 ```
 
-- `tools/verify.py` compiles the DCTL itself as C++ through a small prelude that maps the DCTL built-ins to `<cmath>`, once in float32 and once in float64, and runs every check on that code: UI spec, matrices, ACES 2.0 tables, transfer curves, identity, greys, target fixed point, exposure ramps, Jacobian determinant, alpha, and the ACES 2.0 certification of the target against OpenColorIO. There is no hand-written model to keep in sync. It runs in CI in a few seconds.
+- `tools/verify.py` compiles the DCTL itself as C++ through a small prelude that maps the DCTL built-ins to `<cmath>`, once in float32 and once in float64, and runs every check on that code: UI spec, matrices, ACES 2.0 tables, transfer curves, identity, greys, target fixed point, exposure ramps, Jacobian determinant, Show Zone, and the ACES 2.0 certification of the target against OpenColorIO. There is no hand-written model to keep in sync. It runs in CI in a few seconds.
 - `tools/gen_aces2_tables.py` is a port of the init code of the ACES 2.0 CTL (parameters, reach, cusp and upper hull gamma tables) for the SDR 100-nit Rec.709-limited transform. Its output is pasted into the DCTL; `verify.py` detects any mismatch.
 - `tools/gen_matrices.py` derives each space's `RGB -> XYZ(D65)` matrix (primaries normalized per SMPTE RP 177 + Bradford) and the Oklab matrices. Its output is pasted into the DCTL; `verify.py` detects any mismatch.
 - Gotchas of DCTL UI parameters: labels in `DEFINE_UI_PARAMS` must not contain parentheses or commas. `Resolve.ValidateDCTL` only parses the UI parameters, so a broken kernel can pass it; real compilation happens when the node loads in Resolve.

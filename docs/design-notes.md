@@ -12,7 +12,7 @@ Chroma alone changes with exposure: a darker version of the same color has lower
 
 ## The attractor curve
 
-`x' = x - strength * x * exp(-x^2 / 2)` has slope `1 - strength * (1 - x^2) * exp(-x^2 / 2)`, which is at least `1 - strength` (the minimum is at `x = 0`). With strength clamped to 0.99 the slope is always >= 0.01 > 0: the curve is strictly increasing and never posterizes. It is C-infinity, 0 at the target, and fades to the identity far away. On the hue circle the periodic analogue `d - strength * sin(d) * exp((cos d - 1) / w^2)` has the same lower bound.
+`x' = x - strength * x * exp(-x^2 / 2)` has slope `1 - strength * (1 - x^2) * exp(-x^2 / 2)`, which is at least `1 - strength` (the minimum is at `x = 0`). With strength clamped to 0.99 the slope is always >= 0.01 > 0: the curve is strictly increasing and never posterizes. It is C-infinity, 0 at the target, and fades to the identity far away. The price of compressing near the target is stretching further out: the slope exceeds 1 beyond one range and peaks at `1 + 2 e^(-3/2) * strength = 1 + 0.446 * strength` at `x = sqrt(3)`. Any local attractor has this (the slope minus 1 integrates to 0); a wider tail would lower the peak but reach further. On the hue circle the periodic analogue `d - strength * sin(d) * exp((cos d - 1) / w^2)` has the same lower bound.
 
 ## The grey axis shear
 
@@ -21,6 +21,18 @@ With the published Oklab matrices, a neutral RGB does not land exactly on `a = b
 ## Change added to the input
 
 The output is `input + change`, with the change computed in Oklab and carried back through linear maps (the cube is taken as a difference of cubes, `p1^3 - p0^3 = dp (p1^2 + p1 p0 + p0^2)`). Where nothing moves the change is exactly 0, so the round trip error of the Oklab matrices never reaches untouched pixels, and bright pixels do not lose precision to cancellation.
+
+## The zone is hue and saturation only
+
+Steps 2 and 3 read only hue and `s`, never lightness: that is what keeps chromaticity constant along an exposure ramp. So the zone that *Show Zone* displays is the product of the hue and saturation kernels, without the lightness kernel; *Zone Luma Range* belongs to the luma step alone. (Up to 0.6.0 the zone was written to the alpha channel with the lightness kernel included, which showed a zone narrower than the one the hue and saturation pulls act on, and Resolve used that alpha downstream.)
+
+## Output in code values
+
+The change is added twice: in linear light (`lin + change`), and then as `input codes + (encode(lin + change) - encode(lin))`. Where the change is 0 both encodes are the same number, so an untouched pixel comes back bit for bit, including values the transfer curve cannot round trip (ACEScc below its floor).
+
+## Where Oklab is not smooth
+
+Oklab's cube root has an infinite slope at 0. A color with one LMS component at 0 (outside the spectral locus: reachable in DaVinci Wide Gamut and ARRI Wide Gamut 4, not inside Rec.709) sits on a surface where the map is still one to one but has an infinite slope, or a zero slope where the output crosses the surface. Fading the strength near that surface would need a weight that depends on the coordinates being moved, which is what the three-step structure forbids. It is documented as a limitation, and `verify.py` leaves those samples out of the Jacobian check by that criterion and reports how many.
 
 ## Mix scales the strengths
 
@@ -32,7 +44,7 @@ Brand colors are specified as hex values, and a DCTL has no text field: the colo
 
 The target is therefore the scene value that the Output Transform renders to the hex: the hex is decoded with the display EOTF (BT.1886 gamma 2.4 or sRGB) and run through the **inverse** ACES 2.0 Output Transform (SDR 100 nits, Rec.709 limiting primaries, D65), giving ACES2065-1, then AP1 and XYZ (D65) like any pixel. Only the target goes through it; the pixels never do, so every guarantee of the compressor is unchanged. The *None* option decodes the hex in the working space itself, for timelines without color management where the node output is the master.
 
-The official inverse is approximate where the gamut compressor's focus gain depends on J (above its analytical threshold, near the top of the gamut): rendering its result forward misses the hex by up to 0.07/255 (OpenColorIO's own inverse round trip). One fixed-point step against the forward transform, `x1 = x0 + (inv(hex) - inv(fwd(x0)))`, brings the miss to 0.016/255 at most, so the DCTL also carries the forward path. It costs two more transforms per pixel; the target is uniform, but DCTL has no per-frame stage.
+The official inverse is approximate where the gamut compressor's focus gain depends on J (above its analytical threshold, near the top of the gamut): rendering its result forward misses the hex by up to 0.07/255 (OpenColorIO's own inverse round trip). Version 0.6.0 removed that with one fixed-point step against the forward transform. It was dropped: 0.07/255 never changes an 8-bit code (measured over 47,000 hex values, the refined and the plain target give the same number of wrong 8-bit codes, all of them the BT.1886 zero-channel case, which the step does not fix), while the step tripled the cost of the target, and the target is computed per pixel because DCTL has no per-frame stage.
 
 The tables (limiting-gamut cusps on a non-uniform hue grid, upper hull gamma, reach M) are built at init in the CTL with searches over thousands of transform evaluations. A DCTL has no init stage and would repeat that per pixel, so `tools/gen_aces2_tables.py` ports the CTL init code to numpy and its output is pasted verbatim as constant arrays (checked by `verify.py`, as for the matrices). One deliberate difference from the CTL: the upper hull gamma is interpolated with the normalised hue weight `(h - h_lo) / (h_hi - h_lo)`, as OpenColorIO 2.6 does; the CTL uses `h - h_lo`, and with it the forward transforms disagree by up to 0.1/255 near white-yellow. OpenColorIO is the ground truth of the certification in `verify.py`.
 
