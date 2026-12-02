@@ -27,8 +27,9 @@ Do not attach client footage or proprietary LUTs.
 - If you change a primary, a white point or the chromatic adaptation, regenerate the matrices with `python3 tools/gen_matrices.py` and paste the output into the DCTL; `verify.py` detects any mismatch.
 - Adding a working space requires an official, cited transfer function, its primaries and white in `tools/gen_matrices.py`, and its checks in `tools/verify.py` in the same pull request.
 - UI labels in `DEFINE_UI_PARAMS` must not contain parentheses or commas (DCTL macro limitation).
-- Do not rename UI labels or variables, or reorder or remove controls, without a major version: renaming or reordering UI parameters can reset values in saved grades. New controls go at the end with a neutral default.
-- Compile the DCTL in Resolve before submitting (`ValidateDCTL` only parses the UI parameters), and say which Resolve version you used.
+- Do not rename UI labels or variables, or reorder or remove controls, without a major version: renaming or reordering UI parameters can reset values in saved grades. Before 1.0 this is allowed in a minor version, stated in the changelog. New controls go at the end with a neutral default.
+- Compile the DCTL in Resolve before submitting (`ValidateDCTL` only parses the UI parameters), and say which Resolve version you used. Restart Resolve after changing the file: it does not reload a DCTL it has already compiled.
+- A claim about the picture (a delivered hex, Mix 0 returning the input) is measured on a rendered file, 16 bits, not read in the viewer: the GPU build does not always match the C++ build of `verify.py` to the last bit.
 
 ## Releases
 

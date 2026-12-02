@@ -34,7 +34,8 @@ Checks:
  10. Target Output None: the target equals the plain decode of the picker values, every working space.
  11. ACES 2.0 certification: hex -> the DCTL's target (ACES2065-1, float32 build) -> OCIO's forward
      ACES 2.0 SDR 100-nit view for the Rec.1886 and the sRGB display returns the hex within 0.08/255,
-     over an 8-bit grid of the cube and typical brand colours. Two regions are reported separately,
+     over an 8-bit grid of the cube and typical brand colours; a channel at 0 comes back as exactly 0
+     (random colours with one channel at 0). Two regions are reported separately,
      with OCIO's own inverse as the reference: BT.1886 codes with a channel below 12/255 (pure 2.4
      power, infinite slope at 0: float32 noise of 1e-7 in linear light is 0.3/255 in code values;
      compared in linear light) and the near-white corner (two channels 255, third >= 252), where the

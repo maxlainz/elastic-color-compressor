@@ -23,7 +23,7 @@ DCTL effects require **DaVinci Resolve Studio**. The color picker needs Resolve 
    | Windows | `C:\ProgramData\Blackmagic Design\DaVinci Resolve\Support\LUT` |
    | Linux | `/opt/resolve/LUT` |
 
-3. In Resolve, press *Update Lists* in the same Project Settings page, or restart Resolve.
+3. In Resolve, press *Update Lists* in the same Project Settings page, or restart Resolve. When you replace the file with a newer version, restart Resolve: a running Resolve keeps the version it has already compiled (seen in 21.1.2).
 4. Use the **ResolveFX DCTL** plugin. On the Color page, add a node and open *OpenFX > ResolveFX Color > DCTL*, then pick `ElasticColorCompressor` in the plugin's DCTL list.
 
 ## Working spaces
