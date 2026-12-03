@@ -26,34 +26,26 @@ DCTL effects require **DaVinci Resolve Studio**. The color picker needs Resolve 
 3. In Resolve, press *Update Lists* in the same Project Settings page, or restart Resolve. When you replace the file with a newer version, restart Resolve: a running Resolve keeps the version it has already compiled (seen in 21.1.2).
 4. Use the **ResolveFX DCTL** plugin. On the Color page, add a node and open *OpenFX > ResolveFX Color > DCTL*, then pick `ElasticColorCompressor` in the plugin's DCTL list.
 
-## Working spaces
+## Supported pipelines
 
-Set *Working Space* to the space in which the node receives its pixels. Input and output are always in the same space.
+The node supports exactly two pipelines, the two in which the target comes out as the hex in the delivered master. Set *Working Space* and *Target Output* as a pair:
 
-| Working Space | Use it for |
-|---|---|
-| ACEScct (default) | ACES pipelines, grading between IDT and ODT. Preferred over ACEScc in ACES |
-| ACEScc | ACES pipelines using ACEScc |
-| DaVinci Intermediate | DaVinci Wide Gamut / DaVinci Intermediate timelines (RCM) |
-| ARRI LogC4 | ARRI LogC4 / AWG4 material without a transform |
-| Rec.709 Gamma 2.4 | Timelines without color management, clips already in Rec.709 (display-referred) |
-| sRGB | Same, with the sRGB transfer function |
+| Pipeline | Working Space | Target Output | Delivered master |
+|---|---|---|---|
+| **ACES 2.0** (ACES color management, grading between IDT and Output Transform) | ACEScct (default; preferred) or ACEScc | ACES 2.0 SDR Rec.709 (default) | Rec.709, ACES 2.0 SDR 100-nit Output Transform, BT.1886 (gamma 2.4) display: OCIO display `Rec.1886 Rec.709 - Display`, view `ACES 2.0 - SDR 100 nits (Rec.709)` |
+| | | ACES 2.0 SDR sRGB | sRGB (web), same Output Transform on the sRGB display: OCIO display `sRGB - Display`, same view |
+| **No color management**, node output is the master | Rec.709 Gamma 2.4 | None - node code values | Rec.709 gamma 2.4, the node's code values as they are |
+| | sRGB | None - node code values | sRGB, the node's code values as they are |
 
-If the timeline is in another space, wrap the node with a Color Space Transform. The node cannot detect which space it receives; a wrong space moves the wrong colors.
+Any other combination is not supported: an ACES 2.0 option with a Rec.709 or sRGB working space, or *None* with ACEScct or ACEScc, gives a target that is not the hex. Other pipelines (DaVinci Wide Gamut / DaVinci Intermediate with Resolve's own tone mapping, ARRI LogC4 with an ARRI LUT, HDR outputs) are not supported either: their output transform is not the ACES 2.0 SDR one, so no setting gives the hex. Version 0.7.0 offered DaVinci Intermediate and ARRI LogC4 working spaces; they were removed in 0.8.0 for that reason.
 
-The **Target Color** is interpreted by *Target Output*, independently of the working space:
-
-| Target Output | The picker values are | Use it for |
-|---|---|---|
-| ACES 2.0 SDR Rec.709 (default) | Display code values of the ACES 2.0 SDR 100-nit Output Transform on a Rec.709 BT.1886 (gamma 2.4) display: OCIO display `Rec.1886 Rec.709 - Display`, view `ACES 2.0 - SDR 100 nits (Rec.709)` | ACES pipelines delivering a Rec.709 master |
-| ACES 2.0 SDR sRGB | The same Output Transform encoded for an sRGB display: OCIO display `sRGB - Display`, same view | ACES pipelines delivering an sRGB (web) master |
-| None - node code values | Code values in the node's own working space | Rec.709 Gamma 2.4 or sRGB timelines without color management, where the node output is the delivered master |
+The node cannot detect the space it receives; a wrong *Working Space* moves the wrong colors.
 
 With the two ACES 2.0 options, the target is the scene color that the ACES 2.0 Output Transform renders to the hex, computed with the inverse Output Transform; it is converted to the working space like any pixel. With *None*, the hex is decoded with the working space's own transfer function and primaries.
 
 ## Quick start
 
-1. **Set the target.** Click the *Target Color* swatch and paste the hex value (on macOS the hex field of the color dialog is in its RGB sliders panel). Set *Target Output* to the master you deliver (see [Working spaces](#working-spaces)).
+1. **Set the target.** Click the *Target Color* swatch and paste the hex value (on macOS the hex field of the color dialog is in its RGB sliders panel). Set *Working Space* and *Target Output* to your pipeline (see [Supported pipelines](#supported-pipelines)).
 2. **See the zone.** Turn on *Show Zone*: the picture becomes grey, white where hue and saturation are pulled and black where they are not (through an Output Transform the white shows as a light grey). Adjust *Zone Hue Range* and *Zone Sat Range* until the white covers the colors you want to pull, then turn it off. The zone does not depend on lightness: the shadow and the highlight of an object are pulled alike.
 3. **Pull.** Raise *Hue Compress* first, then *Sat Compress*. *Luma Compress* is off by default: it pulls lightness toward the target's lightness and is the strongest move; *Zone Luma Range* sets how far in lightness it reaches and does nothing else.
 4. **Blend.** Use *Mix* to back the whole effect off.
@@ -66,9 +58,9 @@ The controls are *Working Space*, **Target** (color and output), **Compress** (h
 
 | Control | Default | Range | What it does |
 |---|---|---|---|
-| Working Space | ACEScct | see above | Input and output space. Only changes the conversion to and from Oklab. |
+| Working Space | ACEScct | ACEScct, ACEScc, Rec.709 Gamma 2.4, sRGB | Input and output space. Only changes the conversion to and from Oklab. See [Supported pipelines](#supported-pipelines). |
 | **Target Color** | #003087 | color picker | The color others are pulled toward, as the hex it must have in the delivered master. |
-| **Target Output** | ACES 2.0 SDR Rec.709 | ACES 2.0 SDR Rec.709, ACES 2.0 SDR sRGB, None - node code values | What the hex is: display code values of the ACES 2.0 SDR 100-nit Output Transform (Rec.709 BT.1886 or sRGB display), or code values in the working space. See [Working spaces](#working-spaces). |
+| **Target Output** | ACES 2.0 SDR Rec.709 | ACES 2.0 SDR Rec.709, ACES 2.0 SDR sRGB, None - node code values | What the hex is: display code values of the ACES 2.0 SDR 100-nit Output Transform (Rec.709 BT.1886 or sRGB display), or code values in the working space. See [Supported pipelines](#supported-pipelines). |
 | **Hue Compress** | 0.5 | 0-0.99 | How strongly hue is pulled toward the target hue. |
 | **Sat Compress** | 0.3 | 0-0.99 | How strongly saturation is pulled toward the target's saturation. |
 | **Luma Compress** | 0 | 0-0.99 | How strongly Oklab lightness is pulled toward the target's lightness. |
@@ -154,9 +146,10 @@ These are the invariants the code is written and verified against (`tools/verify
 
 - **The elastic curve also stretches.** What is compressed near the target is paid for further out: between about 1 and 3 ranges from the target, differences grow, by up to 45% at full strength (the slope peaks at `1 + 0.446 * strength`, 1.7 ranges away). With *Hue Compress* 0.99 and *Zone Hue Range* 25, hues about 43 degrees from the target are spread 44% wider. Keep the strength moderate when a color you care about (skin next to an orange target) sits just outside the zone.
 - **Hue and saturation are pulled at every lightness.** A dark and a bright color of the same chromaticity move alike; that is what keeps exposure ramps intact. *Zone Luma Range* does not narrow it. Use a window to separate two objects that differ only in lightness.
-- **Colors outside the spectral locus.** Oklab takes a cube root of three cone-like signals (LMS). A color for which one of them is zero or negative, which only happens outside the spectral locus (clipped blue LEDs or lasers in DaVinci Wide Gamut or ARRI Wide Gamut 4, negative RGB values), sits on a surface where the cube root has an infinite slope. The map is still one to one there, but not smooth: with a strong pull, a tiny difference across that surface comes out much larger, and where the *output* crosses it differences are flattened. Apply gamut compression before the node if such colors are inside the zone. Colors inside Rec.709 or sRGB never reach these surfaces.
+- **Colors outside the spectral locus.** Oklab takes a cube root of three cone-like signals (LMS). A color for which one of them is zero or negative, which only happens outside the spectral locus (negative RGB values, such as clipped blue LEDs or lasers from a wide-gamut camera after the IDT), sits on a surface where the cube root has an infinite slope. The map is still one to one there, but not smooth: with a strong pull, a tiny difference across that surface comes out much larger, and where the *output* crosses it differences are flattened. Apply gamut compression before the node if such colors are inside the zone. Colors inside Rec.709 or sRGB never reach these surfaces.
 - Per pixel: the node does not know what the target object is, only its color. Anything with a similar color is pulled too; narrow the ranges or use a window.
 - The working space is chosen by hand; the node cannot detect the space of its input.
+- Only ACES 2.0 SDR and unmanaged Rec.709 / sRGB pipelines are supported (see [Supported pipelines](#supported-pipelines)).
 - The target is entered as display code values 0-1 of the chosen output: a color outside the Rec.709 / sRGB display gamut cannot be entered with the ACES 2.0 options.
 - HDR output transforms are not implemented: the ACES 2.0 options define the target with the SDR 100-nit transform, whatever output is used.
 - **A channel at code 1 on the Rec.709 BT.1886 display is below the noise floor of the Output Transform.** BT.1886 is a pure 2.4 power with an infinite slope at 0: code 1 is 1.7e-6 of white in linear light, and the Output Transform in Resolve differs from this inverse by up to about 5e-6 near the edge of the gamut. Measured in DaVinci Resolve 21.1.2, `#01F000` and `#01D05B` were delivered with red at 2 (2.4 and 1.8 before rounding). A channel at 0 is handled: the target is aimed slightly outside the display gamut on that channel (2e-5 of the largest channel), so that the Output Transform's own clamp returns 0 (without this `#003087` rendered to `#013087` and `#FFD100` to `#FFD101`; with it, 19 of 19 test colors keep their zero channels, at most 0.17 of a code before rounding). Channels below 12/255 on that display are certified in linear light (within 3e-5 of white). The sRGB display has a linear toe and is not affected: all 19 test colors, the two above included, were delivered exactly. Check such a color with *Show Target* before delivery.

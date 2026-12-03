@@ -36,7 +36,7 @@ The change is added twice: in linear light (`lin + change`), and then as `input 
 
 ## Where Oklab is not smooth
 
-Oklab's cube root has an infinite slope at 0. A color with one LMS component at 0 (outside the spectral locus: reachable in DaVinci Wide Gamut and ARRI Wide Gamut 4, not inside Rec.709) sits on a surface where the map is still one to one but has an infinite slope, or a zero slope where the output crosses the surface. Fading the strength near that surface would need a weight that depends on the coordinates being moved, which is what the three-step structure forbids. It is documented as a limitation, and `verify.py` leaves those samples out of the Jacobian check by that criterion and reports how many.
+Oklab's cube root has an infinite slope at 0. A color with one LMS component at 0 (outside the spectral locus: reachable with negative RGB values, not inside Rec.709) sits on a surface where the map is still one to one but has an infinite slope, or a zero slope where the output crosses the surface. Fading the strength near that surface would need a weight that depends on the coordinates being moved, which is what the three-step structure forbids. It is documented as a limitation, and `verify.py` leaves those samples out of the Jacobian check by that criterion and reports how many.
 
 ## Mix scales the strengths
 

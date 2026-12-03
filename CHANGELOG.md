@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-03
+
+Only the pipelines in which the target is delivered as the hex remain: ACES 2.0 (ACEScct or ACEScc with an ACES 2.0 *Target Output*) and no color management (Rec.709 Gamma 2.4 or sRGB with *None*).
+
+### Removed
+- **Working spaces DaVinci Intermediate and ARRI LogC4.** Their pipelines end in an output transform other than ACES 2.0 SDR (Resolve's tone mapping, an ARRI LUT), so neither *Target Output* gave the hex there: the ACES 2.0 options assume a different output, and *None* reads the hex as log code values. **Saved grades:** *Working Space* is stored as a position in the list, so a grade saved with DaVinci Intermediate now opens as Rec.709 Gamma 2.4, one with ARRI LogC4 as sRGB, and one with Rec.709 Gamma 2.4 or sRGB points past the end of the list (what Resolve then selects was not checked). Set *Working Space* again on every saved grade that used anything but ACEScct or ACEScc.
+
+### Documentation
+- README: *Working spaces* replaced by *Supported pipelines*, a table of the two valid *Working Space* / *Target Output* pairs; every other combination is stated as unsupported. The *Target Output* tooltip names the pairs.
+
 ## [0.7.0] - 2026-12-02
 
 Measured in DaVinci Resolve Studio 21.1.2 (macOS) with 16-bit renders: a hex with a channel at 0 now comes out with that channel at 0 on the Rec.709 BT.1886 display (0.6.0 delivered the default `#003087` as `#013087`), and Mix 0 is identical to the disabled node.
@@ -52,7 +62,8 @@ Initial release.
 - `tools/verify.py`: compiles the DCTL as C++ and checks it numerically (UI spec, matrices, transfer curves, identity, greys, target fixed point, exposure ramps, Jacobian determinant, alpha), run in CI.
 - `tools/gen_matrices.py`: derives the RGB to XYZ(D65) matrices of each working space and the Oklab matrices.
 
-[Unreleased]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/maxlainz/elastic-color-compressor/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/maxlainz/elastic-color-compressor/releases/tag/v0.5.0
