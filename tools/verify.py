@@ -70,16 +70,16 @@ def check(cond, msg):
         FAIL.append(msg)
 
 
-WS = ["ACEScct", "ACEScc", "DaVinci Intermediate", "ARRI LogC4", "Rec.709 Gamma 2.4", "sRGB"]
-WS_MAT = ["AP1", "AP1", "DWG", "AWG4", "REC709", "REC709"]
+WS = ["ACEScct", "ACEScc", "Rec.709 Gamma 2.4", "sRGB"]
+WS_MAT = ["AP1", "AP1", "REC709", "REC709"]
 TO = ["ACES 2.0 SDR Rec.709", "ACES 2.0 SDR sRGB", "None"]                 # Target Output options
 
 # =====================================================================
 # 1. Text
 # =====================================================================
 UI_SPEC = [
-    "DEFINE_UI_PARAMS(workingSpace, Working Space, DCTLUI_COMBO_BOX, 0, { WS_ACESCCT, WS_ACESCC, WS_DWG, WS_LOGC4, "
-    "WS_REC709, WS_SRGB }, { ACEScct, ACEScc, DaVinci Intermediate, ARRI LogC4, Rec.709 Gamma 2.4, sRGB })",
+    "DEFINE_UI_PARAMS(workingSpace, Working Space, DCTLUI_COMBO_BOX, 0, { WS_ACESCCT, WS_ACESCC, WS_REC709, "
+    "WS_SRGB }, { ACEScct, ACEScc, Rec.709 Gamma 2.4, sRGB })",
     "DEFINE_UI_PARAMS(target, Target Color, DCTLUI_COLOR_PICKER, 0.0f, 0.188235294f, 0.529411765f)",
     "DEFINE_UI_PARAMS(targetOutput, Target Output, DCTLUI_COMBO_BOX, 0, { TO_ACES2_REC709, TO_ACES2_SRGB, TO_NONE }, "
     "{ ACES 2.0 SDR Rec.709, ACES 2.0 SDR sRGB, None - node code values })",
@@ -302,12 +302,10 @@ for ws, name in enumerate(WS):
     err32 = np.abs(back32 - x)[keep].max()
     check(err32 < 2e-6, f"{name}: encode(decode(x)) round trip, float32 (err {err32:.1e})")
 
-REFS = [(0, 0.18, 0.4135884), (2, 0.18, 0.336043), (2, 1.0, 0.513837), (2, 100.0, 1.0),
-        (3, 0.0, 0.0929), (3, 0.18, 0.2784), (4, 0.18, 0.18 ** (1 / 2.4)), (5, 0.0031308, 0.04045)]
+REFS = [(0, 0.18, 0.4135884), (2, 0.18, 0.18 ** (1 / 2.4)), (3, 0.0031308, 0.04045)]
 for ws, lin, code in REFS:
     got = F64.curve(ws, [lin] * 3, True)[0, 0]
-    tol = 5e-5 if ws == 3 else 2e-6
-    check(abs(got - code) < tol, f"{WS[ws]}: encode({lin}) = {code} (got {got:.7f})")
+    check(abs(got - code) < 2e-6, f"{WS[ws]}: encode({lin}) = {code} (got {got:.7f})")
 
 
 # =====================================================================
@@ -315,7 +313,7 @@ for ws, lin, code in REFS:
 # =====================================================================
 def sample_codes(ws, n):
     lin = rng.uniform(-0.01, 1.0, (n, 3)) ** 1 * rng.choice([0.05, 0.3, 1.0, 4.0], (n, 1))
-    if ws >= 4:
+    if ws >= 2:
         lin = np.clip(lin, 0, 1)
     return codes_of(lin, ws)
 
@@ -360,7 +358,7 @@ for ws, name in enumerate(WS):
                 hueRange=rng.uniform(3, 120), satRange=rng.uniform(0.1, 3), **STRONG)
         base = rng.uniform(0.0, 1.0, 3) * 0.2 + 0.001
         lin = k[:, None] * base
-        if ws >= 4:
+        if ws >= 2:
             lin = lin[lin.max(1) <= 1.0]
         out = F64.curve(ws, F64.run(codes_of(lin, ws))[:, :3], False)
         XYZ = to_xyz(out, ws)
@@ -405,7 +403,7 @@ for ws, name in enumerate(WS):
         # colours around the target: random gains per channel and exposure, so hue, saturation and luma all vary
         lin = tl * rng.lognormal(0, 0.35, (1500, 3)) * rng.lognormal(0, 0.8, (1500, 1)) + rng.normal(0, 0.01, (1500, 3))
         lin = np.abs(lin) + 1e-3
-        if ws >= 4:
+        if ws >= 2:
             lin = np.clip(lin, 0, 1)
         c = codes_of(lin, ws)
         det = jac_det(F64, c)

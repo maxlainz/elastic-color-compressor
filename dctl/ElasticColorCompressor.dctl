@@ -1,4 +1,4 @@
-// Elastic Color Compressor 0.7.0
+// Elastic Color Compressor 0.8.0
 // Copyright (C) 2026 Max Lainz
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This program is free software: you can redistribute it and/or modify it under the terms of the
@@ -8,8 +8,9 @@
 // Elastic colour compressor in Oklab. Colours near a target colour (for example a brand
 // colour picked as sRGB hex) are pulled towards it in hue, saturation and luma, like a
 // colour compressor, but with elastic curves instead of a key: no mask, no hard edges.
-// Input and output are in the same working space (ACEScct, ACEScc, DaVinci Intermediate,
-// ARRI LogC4, Rec.709, sRGB).
+// Input and output are in the same working space. Two pipelines are supported, the only two in
+// which the target comes out as the hex: ACES 2.0 (ACEScct or ACEScc, Target Output ACES 2.0) and
+// no colour management (Rec.709 Gamma 2.4 or sRGB, Target Output None).
 //
 // Guarantee (no inversions): the move is three steps applied one after another, and
 // each step changes ONE Oklab coordinate with a curve that is strictly increasing in
@@ -42,7 +43,7 @@
 
 DEFINE_DCTL_ALPHA_MODE_STRAIGHT
 
-DEFINE_UI_PARAMS(workingSpace, Working Space,       DCTLUI_COMBO_BOX, 0, { WS_ACESCCT, WS_ACESCC, WS_DWG, WS_LOGC4, WS_REC709, WS_SRGB }, { ACEScct, ACEScc, DaVinci Intermediate, ARRI LogC4, Rec.709 Gamma 2.4, sRGB })
+DEFINE_UI_PARAMS(workingSpace, Working Space,       DCTLUI_COMBO_BOX, 0, { WS_ACESCCT, WS_ACESCC, WS_REC709, WS_SRGB }, { ACEScct, ACEScc, Rec.709 Gamma 2.4, sRGB })
 DEFINE_UI_PARAMS(target,       Target Color,        DCTLUI_COLOR_PICKER, 0.0f, 0.188235294f, 0.529411765f)
 DEFINE_UI_PARAMS(targetOutput, Target Output,       DCTLUI_COMBO_BOX, 0, { TO_ACES2_REC709, TO_ACES2_SRGB, TO_NONE }, { ACES 2.0 SDR Rec.709, ACES 2.0 SDR sRGB, None - node code values })
 DEFINE_UI_PARAMS(hueCompress,  Hue Compress,        DCTLUI_SLIDER_FLOAT, 0.5,  0.0,  0.99, 0.01)
@@ -55,7 +56,7 @@ DEFINE_UI_PARAMS(mix,          Mix,                 DCTLUI_SLIDER_FLOAT, 1.0,  0
 DEFINE_UI_PARAMS(showZone,     Show Zone,           DCTLUI_CHECK_BOX, 0)
 DEFINE_UI_PARAMS(showTarget,   Show Target,         DCTLUI_CHECK_BOX, 0)
 DEFINE_UI_TOOLTIP(Target Color, "Brand colour as it must appear in the delivered master. Paste the hex in the colour dialog.")
-DEFINE_UI_TOOLTIP(Target Output, "What the hex is: ACES 2.0 SDR 100-nit Rec.709 or sRGB display code values, or code values in the working space.")
+DEFINE_UI_TOOLTIP(Target Output, "ACES 2.0 options with ACEScct or ACEScc. None with Rec.709 Gamma 2.4 or sRGB without colour management.")
 DEFINE_UI_TOOLTIP(Working Space, "The space the node receives. Input and output stay in it.")
 
 // =====================================================================
@@ -96,47 +97,6 @@ __DEVICE__ float lin_to_cc(float x) {
     return (_log2f(x) + 9.72f) / 17.52f;
 }
 
-// ---------- DaVinci Intermediate ----------
-// Blackmagic Design, "DaVinci Wide Gamut / DaVinci Intermediate", rev 1.1, 2021-07-31.
-// Reference: 0.18 -> 0.336043, 1.0 -> 0.513837, 100 -> 1.000000.
-#define DI_A        0.0075f
-#define DI_B        7.0f
-#define DI_C        0.07329248f
-#define DI_M        10.44426855f
-#define DI_LIN_CUT  0.00262409f
-#define DI_LOG_CUT  0.02740668f
-__DEVICE__ float di_to_lin(float x) {
-    return (x > DI_LOG_CUT) ? _exp2f(x / DI_C - DI_B) - DI_A
-                            : x / DI_M;
-}
-__DEVICE__ float lin_to_di(float x) {
-    return (x > DI_LIN_CUT) ? (_log2f(x + DI_A) + DI_B) * DI_C
-                            : x * DI_M;
-}
-
-// ---------- ARRI LogC4 ----------
-// ARRI, "LogC4 Logarithmic Color Space Specification", 2022-09, rev 2025-01-23, Eq. 1-3.
-//   a = (2^18 - 16) / 117.45                 = 2231.826309067688
-//   b = (1023 - 95) / 1023                   = 0.9071358748778103
-//   c = 95 / 1023                            = 0.09286412512218964
-//   s = 7 ln2 * 2^(7 - 14 c / b) / (a b)     = 0.1135972086105891
-//   t = (2^(14 (-c / b) + 6) - 64) / a       = -0.01805699611991131
-// The decode linear segment starts at 0 in the ENCODED domain (f(t) = 0).
-// Reference: f(0) = 0.0929, f(0.18) = 0.2784.
-#define LC4_A  2231.826309067688f
-#define LC4_B  0.9071358748778103f
-#define LC4_C  0.09286412512218964f
-#define LC4_S  0.1135972086105891f
-#define LC4_T  (-0.01805699611991131f)
-__DEVICE__ float logc4_to_lin(float x) {
-    return (x >= 0.0f) ? (_exp2f(14.0f * (x - LC4_C) / LC4_B + 6.0f) - 64.0f) / LC4_A
-                       : x * LC4_S + LC4_T;
-}
-__DEVICE__ float lin_to_logc4(float x) {
-    return (x >= LC4_T) ? (_log2f(LC4_A * x + 64.0f) - 6.0f) / 14.0f * LC4_B + LC4_C
-                        : (x - LC4_T) / LC4_S;
-}
-
 // ---------- Rec.709 Gamma 2.4 ----------
 // ITU-R BT.1886 EOTF with black level 0 (L = V^2.4), ITU-R BT.709 primaries.
 // Mirrored about 0 (odd function): invertible and strictly increasing on all of R.
@@ -157,10 +117,6 @@ __DEVICE__ float lin_to_srgb(float x) {
 __DEVICE__ float3 decode_log(float3 c, int ws) {
     if (ws == WS_ACESCC)
         return make_float3(cc_to_lin(c.x), cc_to_lin(c.y), cc_to_lin(c.z));
-    else if (ws == WS_DWG)
-        return make_float3(di_to_lin(c.x), di_to_lin(c.y), di_to_lin(c.z));
-    else if (ws == WS_LOGC4)
-        return make_float3(logc4_to_lin(c.x), logc4_to_lin(c.y), logc4_to_lin(c.z));
     else if (ws == WS_REC709)
         return make_float3(r709_to_lin(c.x), r709_to_lin(c.y), r709_to_lin(c.z));
     else if (ws == WS_SRGB)
@@ -171,10 +127,6 @@ __DEVICE__ float3 decode_log(float3 c, int ws) {
 __DEVICE__ float3 encode_log(float3 c, int ws) {
     if (ws == WS_ACESCC)
         return make_float3(lin_to_cc(c.x), lin_to_cc(c.y), lin_to_cc(c.z));
-    else if (ws == WS_DWG)
-        return make_float3(lin_to_di(c.x), lin_to_di(c.y), lin_to_di(c.z));
-    else if (ws == WS_LOGC4)
-        return make_float3(lin_to_logc4(c.x), lin_to_logc4(c.y), lin_to_logc4(c.z));
     else if (ws == WS_REC709)
         return make_float3(lin_to_r709(c.x), lin_to_r709(c.y), lin_to_r709(c.z));
     else if (ws == WS_SRGB)
@@ -186,8 +138,7 @@ __DEVICE__ float3 encode_log(float3 c, int ws) {
 // =====================================================================
 // Layers (b)+(c): matrices
 // ---- generated by tools/gen_matrices.py; do not edit by hand ----
-// Sources are listed in tools/gen_matrices.py (AP1: ACES docs; DWG: BMD
-// whitepaper rev 1.1; AWG4: ARRI LogC4 spec Eq. 5a; Rec.709 / sRGB: ITU-R
+// Sources are listed in tools/gen_matrices.py (AP1: ACES docs; Rec.709 / sRGB: ITU-R
 // BT.709-6 = IEC 61966-2-1; Bradford: Lam 1985; Oklab: bottosson.github.io/posts/oklab/). Each `// MAT NAME` line is followed
 // by exactly 3 rows of 3 terms; tools/verify.py parses them.
 // =====================================================================
@@ -207,36 +158,6 @@ __DEVICE__ float3 mat_xyz_to_ap1(float3 c) {
     -0.6599260632f * c.x +1.60839147f * c.y +0.01729859471f * c.z,
     0.009002569138f * c.x -0.00356687639f * c.y +0.9136433128f * c.z);
 }
-// DaVinci Wide Gamut: RGB -> XYZ(D65) [no CAT, native D65] and inverse
-__DEVICE__ float3 mat_dwg_to_xyz(float3 c) {
-    return make_float3(
-// MAT DWG_TO_XYZ
-    0.7006223921f * c.x +0.1487748151f * c.y +0.1010587198f * c.z,
-    0.2741185109f * c.x +0.8736318959f * c.y -0.1477504068f * c.z,
-    -0.09896291288f * c.x -0.1378953251f * c.y +1.325915989f * c.z);
-}
-__DEVICE__ float3 mat_xyz_to_dwg(float3 c) {
-    return make_float3(
-// MAT XYZ_TO_DWG
-    1.516672042f * c.x -0.2814780479f * c.y -0.1469636332f * c.z,
-    -0.4649171012f * c.x +1.251423776f * c.y +0.1748846089f * c.z,
-    0.06484904707f * c.x +0.1091393437f * c.y +0.7614146215f * c.z);
-}
-// ARRI Wide Gamut 4: RGB -> XYZ(D65) [no CAT, native D65] and inverse
-__DEVICE__ float3 mat_awg4_to_xyz(float3 c) {
-    return make_float3(
-// MAT AWG4_TO_XYZ
-    0.7048583204f * c.x +0.1297602952f * c.y +0.1158373115f * c.z,
-    0.2545241764f * c.x +0.7814777327f * c.y -0.03600190912f * c.z,
-    0.0f * c.x +0.0f * c.y +1.089057751f * c.z);
-}
-__DEVICE__ float3 mat_xyz_to_awg4(float3 c) {
-    return make_float3(
-// MAT XYZ_TO_AWG4
-    1.509215472f * c.x -0.2505973452f * c.y -0.1688114753f * c.z,
-    -0.4915454517f * c.x +1.361245546f * c.y +0.09728294201f * c.z,
-    0.0f * c.x +0.0f * c.y +0.9182249512f * c.z);
-}
 // Rec.709 / sRGB: RGB -> XYZ(D65) [no CAT, native D65] and inverse
 __DEVICE__ float3 mat_rec709_to_xyz(float3 c) {
     return make_float3(
@@ -254,16 +175,12 @@ __DEVICE__ float3 mat_xyz_to_rec709(float3 c) {
 }
 
 __DEVICE__ float3 rgb_to_xyz(float3 c, int ws) {
-    if (ws == WS_DWG)        return mat_dwg_to_xyz(c);
-    else if (ws == WS_LOGC4) return mat_awg4_to_xyz(c);
-    else if (ws == WS_REC709) return mat_rec709_to_xyz(c);
+    if (ws == WS_REC709)     return mat_rec709_to_xyz(c);
     else if (ws == WS_SRGB)  return mat_rec709_to_xyz(c);  // sRGB shares the Rec.709 primaries
     else                     return mat_ap1_to_xyz(c);     // ACEScct and ACEScc share AP1
 }
 __DEVICE__ float3 xyz_to_rgb(float3 c, int ws) {
-    if (ws == WS_DWG)        return mat_xyz_to_dwg(c);
-    else if (ws == WS_LOGC4) return mat_xyz_to_awg4(c);
-    else if (ws == WS_REC709) return mat_xyz_to_rec709(c);
+    if (ws == WS_REC709)     return mat_xyz_to_rec709(c);
     else if (ws == WS_SRGB)  return mat_xyz_to_rec709(c);
     else                     return mat_xyz_to_ap1(c);
 }

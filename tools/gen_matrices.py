@@ -22,10 +22,6 @@ official RGB -> XYZ matrix of the whitepaper (checked below).
 Sources (all constants are quoted from these):
   AP1 primaries + ACES white   docs.acescentral.com/encodings/acescg/ (Table 1);
                                white x=0.32168 y=0.33767 (ACES white, not CIE D60)
-  DWG primaries + matrices     BMD, "DaVinci Wide Gamut / DaVinci Intermediate",
-                               rev 1.1, 2021-07-31 (documents.blackmagicdesign.com)
-  AWG4 primaries + matrix      ARRI, "LogC4 Logarithmic Color Space Specification",
-                               Eq. 5a (www.arri.com, 2022-09, rev 2025-01-23)
   Bradford                     Lam 1985 via brucelindbloom.com/Eqn_ChromAdapt.html
   Oklab M1, M2, M2^-1          bottosson.github.io/posts/oklab/ (2021-01-25 update)
   Rec.709 / sRGB primaries     ITU-R BT.709-6 (Part 2, item 1.3) = IEC 61966-2-1:1999
@@ -68,29 +64,18 @@ def bradford(src_xy, dst_xy):
 SPACES = [
     ("ACES AP1 (ACEScct / ACEScc)", "AP1",
      [(0.713, 0.293), (0.165, 0.830), (0.128, 0.044)], (0.32168, 0.33767)),
-    ("DaVinci Wide Gamut", "DWG",
-     [(0.8000, 0.3130), (0.1682, 0.9877), (0.0790, -0.1155)], D65),
-    ("ARRI Wide Gamut 4", "AWG4",
-     [(0.7347, 0.2653), (0.1424, 0.8576), (0.0991, -0.0308)], D65),
     ("Rec.709 / sRGB", "REC709",                      # shared by the Rec.709 Gamma 2.4 and sRGB curves
      [(0.64, 0.33), (0.30, 0.60), (0.15, 0.06)], D65),
 ]
 
 # Official matrices as printed, used only as a self-check of the derivation
 OFFICIAL = {
-    "DWG": np.array([[0.70062239, 0.14877482, 0.10105872],
-                     [0.27411851, 0.87363190, -0.14775041],
-                     [-0.09896291, -0.13789533, 1.32591599]]),
-    "AWG4": np.array([[0.704858320407232064, 0.129760295170463003, 0.115837311473976537],
-                      [0.254524176404027025, 0.781477732712002049, -0.036001909116029039],
-                      [0.0, 0.0, 1.089057750759878429]]),
     # IEC 61966-2-1:1999 Eq. (F.7) / ITU-R BT.709: published rounded to 4 digits
     "REC709": np.array([[0.4124, 0.3576, 0.1805],
                         [0.2126, 0.7152, 0.0722],
                         [0.0193, 0.1192, 0.9505]]),
 }
-# Tolerance of the self-check against OFFICIAL (the default fits the 8+ digit
-# whitepaper matrices; the IEC sRGB matrix is printed to 4 digits).
+# Tolerance of the self-check against OFFICIAL (the IEC sRGB matrix is printed to 4 digits).
 OFFICIAL_TOL = {"REC709": 1e-4}
 
 M1 = np.array([[0.8189330101, 0.3618667424, -0.1288597137],

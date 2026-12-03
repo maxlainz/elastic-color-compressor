@@ -35,7 +35,7 @@ _ns = dict(TEXT=(ROOT / "dctl" / "ElasticColorCompressor.dctl").read_text(encodi
            ctypes=ctypes, os=os, re=re, subprocess=subprocess, sys=sys, tempfile=tempfile, Path=Path, np=np)
 exec(_src[_src.index('PRELUDE = r"""'):_src.index("F32, F64 = Dctl(")], _ns)
 DCTL = _ns["Dctl"](True)
-WS_SRGB = 5
+WS_SRGB = 3
 
 TARGET_HEX = "8E44AD"                       # a brand purple with room in sRGB on every side (blue, magenta, greys)
 TARGET = tuple(int(TARGET_HEX[i:i + 2], 16) / 255 for i in (0, 2, 4))
@@ -257,7 +257,7 @@ def fig_vs_key():
 # 3. Pipeline diagram
 # =====================================================================
 def fig_pipeline():
-    boxes = [("Working space", "ACEScct, DI, LogC4, ..."), ("Linear RGB", "decode the curve"),
+    boxes = [("Working space", "ACEScct, ACEScc, Rec.709, sRGB"), ("Linear RGB", "decode the curve"),
              ("Oklab", "L, hue, s = ln(C / L)"), ("1. Luma", "L pulled to target L"),
              ("2. Hue", "hue pulled to target hue"), ("3. Saturation", "s pulled to target s"),
              ("Back", "input + change")]
